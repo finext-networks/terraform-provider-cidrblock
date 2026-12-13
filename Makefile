@@ -2,6 +2,7 @@ VERSION       ?= 0.1.0
 GOOS          ?= $(shell go env GOOS)
 GOARCH        ?= $(shell go env GOARCH)
 BINARY_NAME   ?= terraform-provider-cidrblock
+ROOT_DIR      := $(shell pwd)
 #GOFLAGS       ?= $(GOFLAGS)
 
 # Default target
@@ -46,7 +47,7 @@ test-e2e: build
 	@mkdir -p .git/info
 	@grep -qxF '.terraformrc' .git/info/exclude || echo '.terraformrc' >> .git/info/exclude
 	@echo "==> Running automated E2E integration test suites..."
-	@cd tests && TF_CLI_CONFIG_FILE=$$PWD/../.terraformrc terraform test
+	@cd tests && TF_CLI_CONFIG_FILE="$(ROOT_DIR)/.terraformrc" terraform test
 
 ## generate: Generate documentation
 .PHONY: generate
