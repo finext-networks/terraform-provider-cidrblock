@@ -388,7 +388,7 @@ func (r *poolResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 				}
 			}
 
-			strat := "FIRST"
+			strat := string(ipam.StrategyFirst)
 			if !state.AllocationStrategy.IsNull() && !state.AllocationStrategy.IsUnknown() {
 				strat = state.AllocationStrategy.ValueString()
 			}
