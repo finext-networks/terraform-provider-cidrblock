@@ -562,7 +562,7 @@ func (r *poolResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		resultElements[k] = objVal
 	}
 
-	// Update updates require the exact same registration serialization format to ensure
+	// Updates require the exact same registration serialization format to ensure
 	// state mutations propagate flawlessly across back-to-back lifecycle reads.
 	registryAllocs := make(map[string]RegistryAllocation)
 	for _, k := range keys {
