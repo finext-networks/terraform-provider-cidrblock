@@ -25,6 +25,15 @@ var (
 	_ resource.Resource                = (*poolResource)(nil)
 	_ resource.ResourceWithImportState = (*poolResource)(nil)
 	_ resource.ResourceWithModifyPlan  = (*poolResource)(nil) // Enforces collection-aware plan modification lifecycle
+
+	allocationObjectType = types.ObjectType{
+		AttrTypes: map[string]attr.Type{
+			"prefix_size":     types.Int64Type,
+			"reserve_sibling": types.BoolType,
+			"allocated_cidr":  types.StringType,
+			"sibling_cidr":    types.StringType,
+		},
+	}
 )
 
 type poolResource struct {
@@ -162,15 +171,6 @@ func (r *poolResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRe
 		return
 	}
 
-	allocObjectType := types.ObjectType{
-		AttrTypes: map[string]attr.Type{
-			"prefix_size":     types.Int64Type,
-			"reserve_sibling": types.BoolType,
-			"allocated_cidr":  types.StringType,
-			"sibling_cidr":    types.StringType,
-		},
-	}
-
 	resultElements := make(map[string]attr.Value)
 
 	for k, planAlloc := range planAllocs {
@@ -193,7 +193,7 @@ func (r *poolResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRe
 			planAlloc.SiblingCIDR = types.StringUnknown()
 		}
 
-		objVal, diags := types.ObjectValue(allocObjectType.AttrTypes, map[string]attr.Value{
+		objVal, diags := types.ObjectValue(allocationObjectType.AttrTypes, map[string]attr.Value{
 			"prefix_size":     planAlloc.PrefixSize,
 			"reserve_sibling": planAlloc.ReserveSibling,
 			"allocated_cidr":  planAlloc.AllocatedCIDR,
@@ -203,7 +203,7 @@ func (r *poolResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRe
 		resultElements[k] = objVal
 	}
 
-	mapVal, diags := types.MapValue(allocObjectType, resultElements)
+	mapVal, diags := types.MapValue(allocationObjectType, resultElements)
 	resp.Diagnostics.Append(diags...)
 	plan.Allocations = mapVal
 
