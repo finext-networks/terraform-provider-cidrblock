@@ -515,7 +515,15 @@ func (r *poolResource) Update(ctx context.Context, req resource.UpdateRequest, r
 				return
 			}
 
-			updated, _ := eng.GetAllocation(k)
+			updated, err := eng.GetAllocation(k)
+			if err != nil {
+				resp.Diagnostics.AddError("Pool Allocation State Read Failed", fmt.Sprintf("Key %s: %s", k, err.Error()))
+				return
+			}
+			if updated == nil {
+				resp.Diagnostics.AddError("Pool Allocation State Read Failed", fmt.Sprintf("Key %s: allocation state is nil after update", k))
+				return
+			}
 
 			// Maintain layout synchronization by mapping empty sibling blocks to clear framework nulls
 			siblingVal := types.StringNull()
