@@ -25,6 +25,15 @@ var (
 	_ resource.Resource                = (*poolResource)(nil)
 	_ resource.ResourceWithImportState = (*poolResource)(nil)
 	_ resource.ResourceWithModifyPlan  = (*poolResource)(nil) // Enforces collection-aware plan modification lifecycle
+
+	allocationObjectType = types.ObjectType{
+		AttrTypes: map[string]attr.Type{
+			"prefix_size":     types.Int64Type,
+			"reserve_sibling": types.BoolType,
+			"allocated_cidr":  types.StringType,
+			"sibling_cidr":    types.StringType,
+		},
+	}
 )
 
 type poolResource struct {
@@ -162,15 +171,6 @@ func (r *poolResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRe
 		return
 	}
 
-	allocObjectType := types.ObjectType{
-		AttrTypes: map[string]attr.Type{
-			"prefix_size":     types.Int64Type,
-			"reserve_sibling": types.BoolType,
-			"allocated_cidr":  types.StringType,
-			"sibling_cidr":    types.StringType,
-		},
-	}
-
 	resultElements := make(map[string]attr.Value)
 
 	for k, planAlloc := range planAllocs {
@@ -193,7 +193,7 @@ func (r *poolResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRe
 			planAlloc.SiblingCIDR = types.StringUnknown()
 		}
 
-		objVal, diags := types.ObjectValue(allocObjectType.AttrTypes, map[string]attr.Value{
+		objVal, diags := types.ObjectValue(allocationObjectType.AttrTypes, map[string]attr.Value{
 			"prefix_size":     planAlloc.PrefixSize,
 			"reserve_sibling": planAlloc.ReserveSibling,
 			"allocated_cidr":  planAlloc.AllocatedCIDR,
@@ -203,7 +203,7 @@ func (r *poolResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRe
 		resultElements[k] = objVal
 	}
 
-	mapVal, diags := types.MapValue(allocObjectType, resultElements)
+	mapVal, diags := types.MapValue(allocationObjectType, resultElements)
 	resp.Diagnostics.Append(diags...)
 	plan.Allocations = mapVal
 
@@ -329,7 +329,11 @@ func (r *poolResource) Create(ctx context.Context, req resource.CreateRequest, r
 	// to expose the newly mapped network map to read-only data source consumers.
 	registryAllocs := make(map[string]RegistryAllocation)
 	for _, k := range keys {
-		stateRecord, _ := eng.GetAllocation(k)
+		stateRecord, err := eng.GetAllocation(k)
+		if err != nil {
+			resp.Diagnostics.AddError("Allocation State Read Failed", fmt.Sprintf("Key %s: %s", k, err.Error()))
+			return
+		}
 		registryAllocs[k] = RegistryAllocation{
 			PrefixSize:     int64(stateRecord.PrefixSize),
 			ReserveSibling: stateRecord.ReserveSibling,
@@ -388,7 +392,7 @@ func (r *poolResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 				}
 			}
 
-			strat := "FIRST"
+			strat := string(ipam.StrategyFirst)
 			if !state.AllocationStrategy.IsNull() && !state.AllocationStrategy.IsUnknown() {
 				strat = state.AllocationStrategy.ValueString()
 			}
@@ -515,7 +519,15 @@ func (r *poolResource) Update(ctx context.Context, req resource.UpdateRequest, r
 				return
 			}
 
-			updated, _ := eng.GetAllocation(k)
+			updated, err := eng.GetAllocation(k)
+			if err != nil {
+				resp.Diagnostics.AddError("Pool Allocation State Read Failed", fmt.Sprintf("Key %s: %s", k, err.Error()))
+				return
+			}
+			if updated == nil {
+				resp.Diagnostics.AddError("Pool Allocation State Read Failed", fmt.Sprintf("Key %s: allocation state is nil after update", k))
+				return
+			}
 
 			// Maintain layout synchronization by mapping empty sibling blocks to clear framework nulls
 			siblingVal := types.StringNull()
@@ -562,7 +574,7 @@ func (r *poolResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		resultElements[k] = objVal
 	}
 
-	// Update updates require the exact same registration serialization format to ensure
+	// Updates require the exact same registration serialization format to ensure
 	// state mutations propagate flawlessly across back-to-back lifecycle reads.
 	registryAllocs := make(map[string]RegistryAllocation)
 	for _, k := range keys {
