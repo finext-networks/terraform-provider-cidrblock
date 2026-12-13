@@ -329,7 +329,11 @@ func (r *poolResource) Create(ctx context.Context, req resource.CreateRequest, r
 	// to expose the newly mapped network map to read-only data source consumers.
 	registryAllocs := make(map[string]RegistryAllocation)
 	for _, k := range keys {
-		stateRecord, _ := eng.GetAllocation(k)
+		stateRecord, err := eng.GetAllocation(k)
+		if err != nil {
+			resp.Diagnostics.AddError("Allocation State Read Failed", fmt.Sprintf("Key %s: %s", k, err.Error()))
+			return
+		}
 		registryAllocs[k] = RegistryAllocation{
 			PrefixSize:     int64(stateRecord.PrefixSize),
 			ReserveSibling: stateRecord.ReserveSibling,
